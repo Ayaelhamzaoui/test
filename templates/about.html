@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}À propos{% endblock %}
+
+{% block content %}
+  <div class="row justify-content-center">
+    <div class="col-lg-10">
+      <div class="card shadow-sm">
+        <div class="card-header bg-info text-white">
+          ℹ️ À propos de l'application
+        </div>
+        <div class="card-body">
+          <h3 class="h5 mb-3">📖 Description</h3>
+          <p>
+            Cette application extrait automatiquement des relations entre entités nommées dans des phrases en anglais
+            et permet de visualiser les relations dans Neo4j sous forme de graphe de connaissances.
+          </p>
+
+          <h3 class="h5 mt-4 mb-3">🔧 Fonctionnalités</h3>
+          <ul>
+            <li>Détection automatique d'entités avec SpaCy (NER)</li>
+            <li>Calcul du Shortest Dependency Path (SDP) entre deux entités</li>
+            <li>Prédiction de relations via un modèle SVM entraîné sur le corpus SMiLER</li>
+            <li>Stockage et visualisation des relations dans Neo4j</li>
+            <li>Visualisation interactive du graphe avec PyVis</li>
+          </ul>
+
+          <h3 class="h5 mt-4 mb-3">🛠️ Technologies utilisées</h3>
+          <ul>
+            <li>Flask pour l'interface web</li>
+            <li>SpaCy pour le traitement du langage naturel</li>
+            <li>Scikit-learn pour le modèle de relation</li>
+            <li>Neo4j comme base de données graphe</li>
+            <li>PyVis pour la visualisation du graphe</li>
+          </ul>
+
+          <h3 class="h5 mt-4 mb-3">📝 Format d'entrée</h3>
+          <p>Vous pouvez saisir du texte de deux manières :</p>
+          <ol>
+            <li>
+              <strong>Sans annotations</strong> : le système détecte automatiquement les entités.
+              <pre class="mt-2 mb-3">Apple Inc. is headquartered in Cupertino, California.</pre>
+            </li>
+            <li>
+              <strong>Avec annotations</strong> : utilisez <code>&lt;e1&gt;...&lt;/e1&gt;</code> et <code>&lt;e2&gt;...&lt;/e2&gt;</code>.
+              <pre class="mt-2 mb-0">&lt;e1&gt;Apple Inc.&lt;/e1&gt; is headquartered in &lt;e2&gt;Cupertino&lt;/e2&gt;.</pre>
+            </li>
+          </ol>
+
+          <h3 class="h5 mt-4 mb-3">⚠️ Prérequis</h3>
+          <ul>
+            <li>Installer le modèle SpaCy anglais : <code>python -m spacy download en_core_web_sm</code></li>
+            <li>Disposer d'une instance Neo4j démarrée et accessible</li>
+            <li>Placer les fichiers <code>models/relation_model.pkl</code> et <code>models/vectorizer.pkl</code></li>
+          </ul>
+
+          <h3 class="h5 mt-4 mb-3">📚 Structure du projet</h3>
+          <pre class="mb-0">
+relation_extraction_app/
+├── app.py               # Application Flask
+├── templates/          # Templates Jinja2
+├── models/
+│   ├── relation_model.pkl
+│   └── vectorizer.pkl
+├── requirements.txt
+└── utils.py
+          </pre>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+

@@ -1,0 +1,477 @@
+{% extends "base.html" %}
+
+{% block title %}Extraction de relations{% endblock %}
+
+{% block head %}
+<style>
+  .card {
+    border: none;
+    border-radius: 18px;
+    transition: transform 0.25s, box-shadow 0.25s;
+  }
+  .card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 30px 60px rgba(15, 23, 42, 0.25) !important;
+  }
+  .card-header {
+    border-radius: 12px 12px 0 0 !important;
+    font-weight: 600;
+  }
+  .form-control:focus {
+    border-color: #36d1dc;
+    box-shadow: 0 0 0 0.2rem rgba(86, 204, 242, 0.35);
+  }
+  .btn {
+    border-radius: 8px;
+    font-weight: 500;
+    transition: all 0.3s;
+  }
+  .btn:hover {
+    transform: translateY(-1px);
+  }
+  .result-card {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-radius: 12px;
+  }
+  .entity-badge {
+    background: rgba(255, 255, 255, 0.2);
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    display: inline-block;
+    margin: 0.25rem;
+  }
+  .graph-container {
+    background: #1a1a2e;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+  }
+  .progress {
+    height: 25px;
+    border-radius: 12px;
+    background-color: rgba(255,255,255,0.2);
+  }
+  .progress-bar {
+    border-radius: 12px;
+  }
+  .hero-card {
+    background: linear-gradient(120deg, #0f172a, #1d2b4f 60%, #2f3f74);
+    color: #f8fafc;
+    border-radius: 24px;
+    padding: 2rem;
+    margin-bottom: 2rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero-card::after {
+    content: "";
+    position: absolute;
+    inset: 1rem;
+    border-radius: 30px;
+    border: 1px solid rgba(255,255,255,0.08);
+    pointer-events: none;
+  }
+  .hero-badge {
+    background: rgba(255, 255, 255, 0.12);
+    padding: 0.25rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+  }
+  .stat-card {
+    background: rgba(15, 23, 42, 0.55);
+    border-radius: 1rem;
+    padding: 1.1rem;
+    border: 1px solid rgba(255,255,255,0.05);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .stat-value {
+    font-size: 1.8rem;
+    font-weight: 600;
+  }
+  .sample-chip {
+    background: rgba(54, 209, 220, 0.15);
+    color: #d1e8ff;
+    border: 1px solid rgba(54, 209, 220, 0.4);
+    border-radius: 999px;
+    padding: 0.35rem 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    cursor: pointer;
+    transition: transform 0.2s, background 0.2s;
+  }
+  .sample-chip:hover {
+    background: rgba(54, 209, 220, 0.3);
+    transform: translateY(-2px);
+  }
+  .tips-list li {
+    margin-bottom: 0.6rem;
+    display: flex;
+    gap: 0.5rem;
+  }
+  .timeline {
+    border-left: 2px solid rgba(255,255,255,0.2);
+    padding-left: 1rem;
+  }
+  .timeline-item {
+    position: relative;
+    padding-bottom: 1rem;
+  }
+  .timeline-item::before {
+    content: "";
+    position: absolute;
+    left: -1.26rem;
+    top: 0.3rem;
+    width: 0.8rem;
+    height: 0.8rem;
+    border: 2px solid #58d68d;
+    border-radius: 50%;
+    background: #141b33;
+  }
+  .loading-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.82);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 1050;
+    color: white;
+  }
+  .loading-overlay.active {
+    display: flex;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+  <div class="hero-card shadow-lg glass-card">
+    <div class="row g-4 align-items-center">
+      <div class="col-lg-7">
+        <span class="hero-badge text-uppercase">Nouvelle expérience</span>
+        <h1 class="display-6 fw-bold mt-3">Analysez vos textes et construisez un graphe de connaissances élégant.</h1>
+        <p class="text-white-50 mb-4">Détectez automatiquement les entités, découvrez leurs relations et synchronisez-les dans Neo4j en un clic.</p>
+        <div class="d-flex flex-wrap gap-3">
+          <button class="btn btn-light btn-lg px-4" form="extract-form">
+            <i class="bi bi-magic"></i> Lancer une extraction
+          </button>
+          <a class="btn btn-outline-light btn-lg px-4" href="{{ url_for('graph_view') }}">
+            <i class="bi bi-graph-up"></i> Voir le graphe
+          </a>
+        </div>
+      </div>
+      <div class="col-lg-5">
+        <div class="row g-3">
+          <div class="col-6">
+            <div class="stat-card text-center">
+              <div class="text-uppercase text-white-50 small">Relations extraites</div>
+              <div class="stat-value">{{ last_result.relations|length if last_result and last_result.relations else 0 }}</div>
+              <div class="text-white-50 small">dernière session</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="stat-card text-center">
+              <div class="text-uppercase text-white-50 small">Connexion Neo4j</div>
+              <div class="stat-value {% if neo4j_connected %}text-success{% else %}text-warning{% endif %}">
+                {% if neo4j_connected %}<i class="bi bi-check-circle"></i>{% else %}<i class="bi bi-dash-circle"></i>{% endif %}
+              </div>
+              <div class="text-white-50 small">{% if neo4j_connected %}Connecté{% else %}Hors ligne{% endif %}</div>
+            </div>
+          </div>
+          <div class="col-12">
+            <div class="stat-card">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="text-white-50">Progression de l'analyse</span>
+                <small>{{ (last_result.relations|length if last_result and last_result.relations else 0) * 20 }}%</small>
+              </div>
+              <div class="progress bg-dark bg-opacity-50" style="height: 12px;">
+                <div class="progress-bar bg-info" style="width: {{ (last_result.relations|length if last_result and last_result.relations else 0) * 20 }}%;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <!-- Configuration Neo4j -->
+    <div class="col-lg-4">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-dark text-white">
+          ⚙️ Configuration Neo4j
+        </div>
+        <div class="card-body">
+          <p class="mb-3">
+            Statut :
+            {% if neo4j_connected %}
+              <span class="badge text-bg-success">🟢 Connecté</span>
+            {% else %}
+              <span class="badge text-bg-danger">🔴 Non connecté</span>
+            {% endif %}
+          </p>
+
+          <form method="post" class="row gy-3">
+            <input type="hidden" name="action" value="connect">
+            <div class="col-12">
+              <label for="neo4j_uri" class="form-label">URI Neo4j</label>
+              <input
+                type="text"
+                class="form-control"
+                id="neo4j_uri"
+                name="neo4j_uri"
+                value="{{ credentials.uri }}"
+                required
+              >
+            </div>
+            <div class="col-12">
+              <label for="neo4j_user" class="form-label">Utilisateur</label>
+              <input
+                type="text"
+                class="form-control"
+                id="neo4j_user"
+                name="neo4j_user"
+                value="{{ credentials.user }}"
+                required
+              >
+            </div>
+            <div class="col-12">
+              <label for="neo4j_password" class="form-label">Mot de passe</label>
+              <input
+                type="password"
+                class="form-control"
+                id="neo4j_password"
+                name="neo4j_password"
+                value="{{ credentials.password }}"
+                required
+              >
+            </div>
+            <div class="col-12 d-grid gap-2">
+              <button type="submit" class="btn btn-primary">🔌 Se connecter</button>
+              {% if neo4j_connected %}
+                <button type="submit" class="btn btn-outline-danger" name="action" value="disconnect">
+                  🔴 Se déconnecter
+                </button>
+                <button type="submit" class="btn btn-outline-warning" name="action" value="clear" 
+                        onclick="return confirm('⚠️ Êtes-vous sûr de vouloir vider complètement la base de données Neo4j ? Cette action est irréversible !');">
+                  🗑️ Vider la base de données
+                </button>
+              {% endif %}
+            </div>
+          </form>
+        </div>
+        <div class="card-footer bg-transparent border-0">
+          <h6 class="text-uppercase small text-muted mb-3">Astuces rapides</h6>
+          <ul class="tips-list list-unstyled text-muted small">
+            <li><i class="bi bi-lightning-charge text-warning"></i> Utilisez <code>&lt;e1&gt;</code> et <code>&lt;e2&gt;</code> pour forcer les entités.</li>
+            <li><i class="bi bi-database text-info"></i> Activez « Ajouter à Neo4j » pour construire automatiquement le graphe.</li>
+            <li><i class="bi bi-clipboard-check text-success"></i> Téléchargez vos résultats depuis la section Graphe.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Zone principale d'extraction -->
+    <div class="col-lg-8">
+      <div class="card shadow-sm">
+        <div class="card-header bg-primary text-white">
+          📝 Extraction de relations
+        </div>
+        <div class="card-body">
+          <form method="post" id="extract-form">
+            <input type="hidden" name="action" value="extract">
+
+            <div class="mb-3">
+              <label for="text_input" class="form-label fw-semibold">Texte à analyser</label>
+              <textarea
+                class="form-control"
+                id="text_input"
+                name="text_input"
+                rows="6"
+                placeholder="Exemple: Apple Inc. is headquartered in Cupertino, California.&#10;&#10;Ou avec annotations:&#10;&lt;e1&gt;Apple Inc.&lt;/e1&gt; is headquartered in &lt;e2&gt;Cupertino&lt;/e2&gt;."
+                required
+              >{{ last_text_input }}</textarea>
+              <small class="text-muted">
+                💡 Vous pouvez annoter le texte avec &lt;e1&gt;...&lt;/e1&gt; et &lt;e2&gt;...&lt;/e2&gt; pour spécifier les entités.
+              </small>
+            </div>
+            <div class="mb-4">
+              <div class="d-flex flex-wrap gap-2">
+                <span class="sample-chip" data-sample="Apple Inc. is headquartered in Cupertino, California.">
+                  <i class="bi bi-stars"></i> Exemple Apple
+                </span>
+                <span class="sample-chip" data-sample="<e1>Barack Obama</e1> was born in <e2>Hawaii</e2>.">
+                  <i class="bi bi-stars"></i> Exemple annoté
+                </span>
+                <span class="sample-chip" data-sample="Elon Musk founded SpaceX and Tesla Motors.">
+                  <i class="bi bi-stars"></i> Exemple organisation
+                </span>
+              </div>
+            </div>
+
+            <div class="row mb-3">
+              <div class="col-md-4">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="show_sdp" name="show_sdp" {% if options.show_sdp %}checked{% endif %}>
+                  <label class="form-check-label" for="show_sdp">📊 Afficher le SDP</label>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="show_confidence" name="show_confidence" {% if options.show_confidence %}checked{% endif %}>
+                  <label class="form-check-label" for="show_confidence">📈 Afficher la confiance</label>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="auto_add_to_graph" name="auto_add_to_graph" {% if options.auto_add_to_graph %}checked{% endif %}>
+                  <label class="form-check-label" for="auto_add_to_graph">💾 Ajouter à Neo4j</label>
+                </div>
+              </div>
+            </div>
+
+            <div class="d-grid">
+              <button type="submit" class="btn btn-success btn-lg">
+                <i class="bi bi-magic"></i> Extraire les relations
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Résultat de l'extraction -->
+      {% if last_result and last_result.success %}
+        <div class="card shadow-sm mt-4 result-card">
+          <div class="card-header bg-transparent border-0 text-white">
+            <h5 class="mb-0">✨ Résultat de l'extraction</h5>
+          </div>
+          <div class="card-body text-white">
+            <!-- Graphe de la relation -->
+            {% if graph_url %}
+              <div class="mb-4">
+                <h6 class="mb-3">🔗 Graphe de connaissance</h6>
+                <div class="graph-container">
+                  <div style="height: 500px; width: 100%;">
+                    <iframe src="{{ graph_url }}" title="Graphe de relation" class="border-0 w-100 h-100" style="border: none;" loading="lazy"></iframe>
+                  </div>
+                </div>
+              </div>
+            {% else %}
+              <div class="mb-4">
+                <div class="alert alert-info bg-dark bg-opacity-50 border-0">
+                  <small>ℹ️ Le graphe sera affiché ici une fois qu'une relation sera extraite.</small>
+                </div>
+              </div>
+            {% endif %}
+
+            <!-- Liste de toutes les relations extraites -->
+            {% if last_result.relations %}
+              <div class="mb-4">
+                <h6 class="mb-3">📋 Relations extraites ({{ last_result.relations|length }})</h6>
+                <div class="timeline">
+                {% for rel in last_result.relations %}
+                  <div class="timeline-item">
+                    <div class="card bg-dark bg-opacity-50 mb-3 border-0">
+                    <div class="card-body">
+                      <div class="row text-center align-items-center">
+                        <div class="col-md-3 mb-2 mb-md-0">
+                          <h6 class="text-uppercase text-white-50 mb-1 small">Entité 1</h6>
+                          <div class="entity-badge">
+                            <strong>{{ rel.entity1 }}</strong>
+                          </div>
+                        </div>
+                        <div class="col-md-2 mb-2 mb-md-0">
+                          <h6 class="text-uppercase text-white-50 mb-1 small">Relation</h6>
+                          <div class="entity-badge">
+                            <strong>{{ rel.relation }}</strong>
+                          </div>
+                        </div>
+                        <div class="col-md-3 mb-2 mb-md-0">
+                          <h6 class="text-uppercase text-white-50 mb-1 small">Entité 2</h6>
+                          <div class="entity-badge">
+                            <strong>{{ rel.entity2 }}</strong>
+                          </div>
+                        </div>
+                        <div class="col-md-4">
+                          {% if options.show_confidence %}
+                            {% set confidence = (rel.confidence or 0) * 100 %}
+                            <h6 class="text-uppercase text-white-50 mb-1 small">Confiance</h6>
+                            <div class="progress" style="height: 20px;">
+                              <div class="progress-bar progress-bar-striped {% if confidence > 50 %}bg-success{% elif confidence > 30 %}bg-warning{% else %}bg-danger{% endif %}" 
+                                   style="width: {{ confidence }}%;">
+                                {{ confidence|round(1) }}%
+                              </div>
+                            </div>
+                          {% endif %}
+                        </div>
+                      </div>
+                      {% if options.show_sdp and rel.sdp %}
+                        <div class="mt-2 pt-2 border-top border-white border-opacity-25">
+                          <small class="text-white-50">SDP: </small>
+                          <code class="text-white small">{{ rel.sdp | join(" → ") }}</code>
+                        </div>
+                      {% endif %}
+                    </div>
+                  </div>
+                  </div>
+                {% endfor %}
+                </div>
+              </div>
+            {% endif %}
+            
+            <!-- Entités détectées -->
+            {% if last_result.entities_found %}
+              <div class="mb-3">
+                <h6 class="mb-2">🔍 Entités détectées</h6>
+                <div class="d-flex flex-wrap gap-2">
+                  {% for entity in last_result.entities_found %}
+                    <span class="badge bg-light text-dark">{{ entity }}</span>
+                  {% endfor %}
+                </div>
+              </div>
+            {% endif %}
+
+            <!-- Détails -->
+            <details class="mt-3">
+              <summary class="text-white-50 cursor-pointer">📋 Voir les détails complets</summary>
+              <div class="bg-dark bg-opacity-50 p-3 rounded mt-2">
+                <pre class="text-white mb-0 small">{{ last_result | tojson(indent=2) }}</pre>
+              </div>
+            </details>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  {{ super() }}
+  <script>
+    const overlay = document.createElement('div');
+    overlay.className = 'loading-overlay';
+    overlay.innerHTML = `
+      <div class="text-center">
+        <div class="spinner-border text-info mb-3" role="status" style="width:3rem;height:3rem;"></div>
+        <div>Analyse du texte en cours...</div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    const form = document.getElementById('extract-form');
+    form?.addEventListener('submit', () => {
+      overlay.classList.add('active');
+    });
+
+    document.querySelectorAll('.sample-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const textarea = document.getElementById('text_input');
+        textarea.value = chip.dataset.sample;
+        textarea.focus();
+      });
+    });
+  </script>
+{% endblock %}

@@ -1,0 +1,234 @@
+DESCRIPTION DU PROJET : EXTRACTION DE RELATIONS ENTRE ENTITÉS NOMBÉES
+=====================================================================
+
+1. OBJECTIF DU PROJET
+---------------------
+
+Ce projet consiste en une application web d'extraction automatique de relations sémantiques entre entités nommées dans du texte en anglais. L'application identifie automatiquement les entités dans un texte, détermine les relations qui les lient, et stocke ces relations dans une base de données graphe Neo4j pour une visualisation interactive.
+
+Le système est capable d'extraire des relations telles que "has-parent", "birth-place", "headquarters", "org-has-founder", "has-spouse", et bien d'autres types de relations sémantiques entre personnes, organisations, lieux, événements, et autres entités.
+
+2. TECHNOLOGIES UTILISÉES
+-------------------------
+
+2.1. Framework Web
+- Flask 2.3.0+ : Framework web Python pour créer l'interface utilisateur et gérer les routes HTTP
+- Templates Jinja2 : Moteur de templates HTML pour l'affichage des pages web
+
+2.2. Traitement du Langage Naturel (NLP)
+- SpaCy 3.7.0+ : Bibliothèque de NLP utilisée pour :
+  * Reconnaissance d'entités nommées (NER) : détection automatique d'entités comme PERSON, ORG, GPE, LOC, etc.
+  * Analyse syntaxique : parsing de dépendances pour construire l'arbre syntaxique
+  * Segmentation de phrases : division du texte en phrases individuelles
+  * Modèle : en_core_web_sm (modèle pré-entraîné pour l'anglais)
+
+2.3. Machine Learning
+- scikit-learn 1.3.0+ : Bibliothèque de machine learning utilisée pour :
+  * TfidfVectorizer : Vectorisation TF-IDF (Term Frequency-Inverse Document Frequency) pour convertir le texte en vecteurs numériques
+  * LinearSVC : Classifieur SVM (Support Vector Machine) linéaire pour la classification multi-classes de relations
+  * GridSearchCV : Recherche d'hyperparamètres pour optimiser les performances du modèle
+  * Métriques : classification_report pour l'évaluation des performances
+
+2.4. Manipulation de Données
+- Pandas 2.0.0+ : Manipulation et traitement des données tabulaires (chargement du dataset, extraction de features)
+- NumPy 1.24.0+ : Calculs numériques et manipulation de tableaux multidimensionnels
+- SciPy 1.10.0+ : Calculs scientifiques, notamment pour les matrices creuses (sparse matrices)
+
+2.5. Base de Données Graphe
+- Neo4j 5.15 : Base de données graphe NoSQL utilisée pour stocker les entités et leurs relations
+  * Stocke les entités comme nœuds (nodes)
+  * Stocke les relations comme arêtes (edges) avec leurs types
+  * Permet des requêtes complexes sur les graphes de connaissances
+- py2neo 2021.2.3+ : Client Python pour interagir avec Neo4j
+- APOC (Awesome Procedures on Cypher) : Plugin Neo4j pour des procédures avancées
+
+2.6. Visualisation
+- PyVis 0.3.2+ : Bibliothèque Python pour créer des visualisations interactives de graphes réseau
+  * Génère des graphes HTML interactifs avec manipulation à la souris
+  * Utilise la bibliothèque JavaScript vis.js en arrière-plan
+
+2.7. Utilitaires
+- Joblib 1.3.0+ : Sérialisation efficace des modèles ML (sauvegarde et chargement des modèles entraînés)
+- Docker & Docker Compose : Containerisation de l'application pour faciliter le déploiement
+  * Isolation des dépendances
+  * Orchestration automatique des services (Flask + Neo4j)
+
+3. PIPELINE DE TRAITEMENT
+-------------------------
+
+3.1. Phase d'Entraînement (Préparation du modèle)
+
+ÉTAPE 1 : Chargement du Dataset SMiLER
+- Chargement des fichiers TSV du corpus SMiLER :
+  * en_corpora_train.tsv
+  * en-full_corpora_train.tsv
+- Format des données : colonnes "text", "entity_1", "entity_2", "label"
+- Nettoyage du texte : conversion en minuscules, suppression des caractères non-alphanumériques
+
+ÉTAPE 2 : Équilibrage du Dataset
+- Undersampling/Oversampling pour obtenir environ 2000 exemples par classe de relation
+- Permet d'éviter le biais vers les classes les plus fréquentes
+
+ÉTAPE 3 : Calcul du Shortest Dependency Path (SDP)
+- Pour chaque paire (entité1, entité2) dans chaque phrase :
+  * Parsing de la phrase avec SpaCy pour obtenir l'arbre de dépendances
+  * Recherche du premier token de chaque entité dans l'arbre
+  * Calcul du chemin de dépendances le plus court entre les deux entités
+  * Le SDP capture les mots fonctionnels (verbes, prépositions) qui expriment la relation
+
+ÉTAPE 4 : Construction des Features
+- Concaténation des éléments suivants :
+  * Le texte complet de la phrase
+  * Le nom de la première entité (entity1)
+  * Le nom de la deuxième entité (entity2)
+  * Le Shortest Dependency Path (SDP)
+- Exemple : "barack obama was born in hawaii barack obama hawaii was born in"
+
+ÉTAPE 5 : Vectorisation TF-IDF
+- Transformation des features textuelles en vecteurs numériques
+- Paramètres : n-grams (1,2), minimum document frequency = 3, stop words anglais supprimés
+- Chaque relation est représentée par un vecteur de dimensions élevées
+
+ÉTAPE 6 : Entraînement du Modèle SVM
+- Division train/test (80/20) avec stratification par classe
+- GridSearchCV avec validation croisée (3 folds) pour optimiser le paramètre C
+- Valeurs testées : C = [0.1, 1, 5]
+- LinearSVC avec class_weight="balanced" pour gérer le déséquilibre résiduel
+- Sauvegarde du modèle entraîné (svm_relation_model.pkl) et du vectorizer (vectorizer_tfidf.pkl)
+
+3.2. Phase d'Inférence (Extraction de relations)
+
+ÉTAPE 1 : Entrée Utilisateur
+- L'utilisateur saisit un texte (phrase ou paragraphe) dans l'interface web Flask
+- Optionnel : le texte peut contenir des annotations XML (<e1>entité1</e1> <e2>entité2</e2>)
+
+ÉTAPE 2 : Détection Automatique des Entités
+- Parsing du texte avec SpaCy
+- Extraction des entités nommées via NER (PERSON, ORG, GPE, LOC, PRODUCT, EVENT, etc.)
+- Fallback : si moins de 2 entités détectées, utilisation de tokens avec majuscule initiale
+- Génération de toutes les paires possibles d'entités (permutations)
+
+ÉTAPE 3 : Calcul du SDP pour Chaque Paire
+- Pour chaque paire (entité1, entité2) :
+  * Parsing de la phrase avec SpaCy
+  * Localisation des tokens correspondant aux entités
+  * Calcul du chemin de dépendances le plus court entre ces tokens
+  * Si aucun chemin trouvé, la paire est ignorée
+
+ÉTAPE 4 : Prédiction avec le Modèle SVM
+- Construction des features : "texte entité1 entité2 SDP"
+- Vectorisation avec le vectorizer TF-IDF pré-entraîné
+- Ajustement dimensionnel si nécessaire (padding ou troncature)
+- Prédiction de la relation avec le modèle SVM
+- Calcul du score de confiance via decision_function (transformé avec sigmoïde)
+
+ÉTAPE 5 : Post-traitement (Filtrage de Cohérence)
+- Application de règles de cohérence basées sur les types d'entités :
+  * Relations personnelles (has-parent, has-spouse) → nécessitent deux PERSON
+  * Relations géographiques (birth-place, from-country) → nécessitent un GPE/LOC
+  * Relations organisationnelles (org-has-founder) → nécessitent ORG et PERSON
+  * Relations temporelles (event-year) → nécessitent un DATE
+  * etc.
+- Si une relation prédite ne respecte pas les règles, elle est rejetée ("no_relation")
+
+ÉTAPE 6 : Stockage dans Neo4j (Optionnel)
+- Création ou mise à jour des nœuds Entity pour chaque entité
+- Création des relations dirigées avec le type de relation comme label
+- Utilisation de MERGE pour éviter les doublons
+- Limite de 500 relations insérées par opération
+
+ÉTAPE 7 : Visualisation
+- Génération d'un graphe interactif avec PyVis
+- Nœuds : entités (couleurs différentes selon le type)
+- Arêtes : relations (étiquetées avec le type de relation)
+- Interface interactive : zoom, déplacement, survol pour afficher les détails
+
+4. FONCTIONNALITÉS DE L'APPLICATION
+-----------------------------------
+
+4.1. Interface Web Flask
+- Page d'accueil : saisie de texte, configuration des options
+- Connexion à Neo4j : configuration dynamique des identifiants de connexion
+- Affichage des résultats : tableau des relations extraites avec confiance et SDP
+- Visualisation graphique : graphe interactif des relations extraites
+- Gestion du graphe : affichage de toutes les relations stockées, vidage de la base
+
+4.2. Options Utilisateur
+- Affichage du SDP (Shortest Dependency Path) : permet de voir le chemin de dépendances
+- Affichage du score de confiance : probabilité estimée de la prédiction
+- Ajout automatique au graphe : insertion immédiate des relations dans Neo4j
+
+4.3. Types de Relations Supportées
+Le système peut prédire jusqu'à 36 types de relations différentes, incluant :
+- Relations familiales : has-parent, has-spouse, has-sibling, has-child
+- Relations géographiques : birth-place, from-country, has-nationality, headquarters
+- Relations organisationnelles : org-has-founder, org-has-member, org-leader, is-member-of
+- Relations artistiques : movie-has-director, starring, has-author, won-award
+- Relations temporelles : invented-when, event-year, has-lifespan
+- Relations diverses : has-occupation, has-genre, has-type, post-code, etc.
+
+5. ARCHITECTURE SYSTÈME
+-----------------------
+
+5.1. Architecture Docker
+- Service Neo4j : conteneur isolé avec configuration mémoire optimisée
+  * Ports exposés : 7474 (HTTP), 7687 (Bolt)
+  * Volumes persistants : données, logs, plugins
+  * Healthcheck : vérification de santé avec cypher-shell
+  
+- Service Flask-App : conteneur de l'application web
+  * Dépend de Neo4j (attend que Neo4j soit healthy)
+  * Port exposé : 5000
+  * Volumes : modèles ML, templates HTML
+
+5.2. Flux de Données
+1. Utilisateur → Interface Flask → Saisie de texte
+2. Flask → utils.py → Traitement NLP (SpaCy)
+3. utils.py → Modèles ML (SVM + TF-IDF) → Prédiction
+4. utils.py → Post-traitement → Filtrage de cohérence
+5. utils.py → Neo4j → Stockage des relations
+6. Flask → PyVis → Génération du graphe HTML
+7. Navigateur → Affichage du graphe interactif
+
+6. AVANTAGES ET CARACTÉRISTIQUES
+--------------------------------
+
+6.1. Robustesse
+- Détection automatique des entités (pas besoin d'annotation manuelle)
+- Fallback sur les tokens capitalisés si NER échoue
+- Gestion des erreurs à chaque étape du pipeline
+- Post-traitement pour éliminer les prédictions incohérentes
+
+6.2. Flexibilité
+- Supporte les textes avec ou sans annotations XML
+- Extraction de multiples relations en une seule passe
+- Configuration dynamique de Neo4j
+- Options configurables par l'utilisateur
+
+6.3. Visualisation Interactive
+- Graphes interactifs avec zoom et déplacement
+- Codes couleur pour distinguer les types de relations
+- Visualisation en temps réel des relations extraites
+
+6.4. Persistance des Données
+- Stockage dans Neo4j pour analyses ultérieures
+- Requêtes complexes possibles sur le graphe de connaissances
+- Visualisation de l'historique des relations extraites
+
+7. UTILISATIONS POSSIBLES
+-------------------------
+
+- Construction de graphes de connaissances à partir de textes
+- Analyse de relations dans des documents corporatifs
+- Extraction d'information structurée depuis du texte non structuré
+- Exploration de réseaux sociaux, organisationnels, ou historiques
+- Recherche de relations sémantiques dans des corpus de documents
+
+8. LIMITATIONS
+--------------
+
+- Modèle entraîné uniquement sur l'anglais (SpaCy en_core_web_sm)
+- Performance dépendante de la qualité du parsing de dépendances
+- Prédictions limitées aux types de relations présents dans le dataset d'entraînement
+- Post-traitement basé sur des règles heuristiques (peut rejeter certaines relations valides)
+
